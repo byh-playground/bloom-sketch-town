@@ -1,4 +1,5 @@
-// Source-first startup: load immutable GameKit ESM and existing authored scripts; no bundling.
+// Staging replaces the ordered source list with one GameKit classic bundle.
+const ACTOR_INTEGRITY = null;
 const SOURCES = [
   'source/gamekit_renderer.js',
   'source/gamekit_input.js',
@@ -28,8 +29,25 @@ async function loadOriginalScript(path) {
     const script = document.createElement('script');
     script.src = url;
     script.async = false;
-    script.onload = resolve;
-    script.onerror = () => reject(new Error('소스 스크립트 로딩 실패: ' + path));
+    const listeners = new AbortController();
+    const options = { capture: true, signal: listeners.signal };
+    const loaded = ({target}) => {
+      if (!(target instanceof HTMLScriptElement) || target.src !== url) return;
+      listeners.abort();
+      resolve();
+    };
+    const failed = (error) => {
+      listeners.abort();
+      reject(error);
+    };
+    document.addEventListener('load', loaded, options);
+    if (ACTOR_INTEGRITY) script.integrity = ACTOR_INTEGRITY;
+    if (window.BloomGameLoader) {
+      script.dataset.gamekitBoot = '';
+      window.addEventListener('bloom-game-load-error', event => failed(event.detail), options);
+    } else {
+      script.onerror = () => failed(new Error('소스 스크립트 로딩 실패: ' + path));
+    }
     document.body.append(script);
   });
 }
@@ -90,6 +108,7 @@ async function boot() {
   document.getElementById('boot')?.classList.add('done');
 }
 boot().catch(error => {
+  window.BloomGameLoader?.reportFailure(error);
   console.error(error);
   document.getElementById('boot')?.classList.add('done');
   const output = document.getElementById('error');

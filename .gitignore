@@ -5,3 +5,4 @@ _site/
 node_modules/
 source/standalone.js
 source/vector_assets.generated.js
+/.browser-kit/
