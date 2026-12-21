@@ -1,4 +1,4 @@
-name: Validate and deploy original Pages source
+name: Verify and deploy Pages
 on:
   pull_request:
   push:
@@ -34,13 +34,28 @@ jobs:
           }
           NODE
           git diff --check
-      - name: Stage original source files
-        if: github.ref == 'refs/heads/main'
+      - name: Install GameKit browser release tools
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+            repository: byh-playground/bloom-gamekit
+            ref: v0.69.13
+            persist-credentials: false
+            path: .browser-kit
+            sparse-checkout-cone-mode: false
+            sparse-checkout: |
+                /browser-build.mjs
+                /browser-loader.js
+      - name: Install the browser compiler
+        run: npm install --prefix .browser-kit --ignore-scripts --no-package-lock --no-save --no-audit --no-fund esbuild@0.28.2
+      - name: Stage and verify browser release
         run: |
           mkdir -p _site
           cp index.html _site/index.html
           cp -R source _site/source
           touch _site/.nojekyll
+          node scripts/stage-actors.mjs _site
+          node .browser-kit/browser-build.mjs stage _site
+          node .browser-kit/browser-build.mjs verify _site
       - name: Publish bloom-game.json with the Nightly tag name
         if: hashFiles('_site/index.html') != ''
         run: |
